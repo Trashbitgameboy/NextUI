@@ -1,0 +1,24 @@
+name: Erika nextui.elf (tg5040)
+on:
+  push:
+    branches: [erika-deutsch]
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build in toolchain container
+        run: |
+          docker run --rm -v "$PWD/workspace:/root/workspace" -e PLATFORM=tg5040 -e UNION_PLATFORM=tg5040 \
+            ghcr.io/loveretro/tg5040-toolchain:latest /bin/bash -c \
+            '. ~/.bashrc && export PLATFORM=tg5040 UNION_PLATFORM=tg5040 && cd /root/workspace/tg5040/libmsettings && make && cd /root/workspace/all/nextui && make'
+          ls -la workspace/all/nextui/build/tg5040/
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="erika-build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" workspace/all/nextui/build/tg5040/nextui.elf --target "$GITHUB_SHA" --title "$TAG" --notes "nextui.elf fuer tg5040 (Erika, deutsch)" --repo "$GITHUB_REPOSITORY"

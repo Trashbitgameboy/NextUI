@@ -154,6 +154,19 @@ static Entry* Entry_newNamed(char* path, int type, char* displayName) {
 	return self;
 }
 
+// Erika: deutsche Anzeigenamen
+static const char* tr(const char* s) {
+	static const char* map[][2] = {
+		{"Recents","Zuletzt"}, {"Collections","Favoriten"}, {"Games","Spiele"}, {"Tools","Werkzeuge"},
+		{"Settings","Einstellungen"}, {"Pak Store","Pak Store"},
+		{"BACK","ZURÜCK"}, {"OPEN","ÖFFNEN"}, {"RESUME","WEITER"}, {"REMOVE","ENTFERNEN"},
+		{"SLEEP","RUHE"}, {"MENU","MENÜ"}, {"POWER","POWER"}, {"INFO","INFO"},
+		{NULL,NULL}
+	};
+	for (int i=0; map[i][0]; i++) if (!strcmp(map[i][0], s)) return map[i][1];
+	return s;
+}
+
 static void Entry_free(Entry* self) {
 	free(self->path);
 	free(self->name);
@@ -854,20 +867,16 @@ static Array* getQuickToggles(void) {
 static Array* getRoot(void) {
     Array* root = Array_new();
 
-    if (hasRecents() && CFG_getShowRecents())
-		Array_push(root, Entry_new(FAUX_RECENT_PATH, ENTRY_DIR));
-
 	Array *entries = getRoms();
 
-	// Handle collections
+	// Erika: Sammlungen (Favoriten) direkt ganz oben, dann zuletzt gespielt
 	if (hasCollections() && CFG_getShowCollections()) {
-        if (entries->count) {
-            Array_push(root, Entry_new(COLLECTIONS_PATH, ENTRY_DIR));
-        } else { // No visible systems, promote collections to root
-			Array *collections = getCollections();
-			Array_yoink(entries, collections);
-        }
-    }
+		Array *collections = getCollections();
+		if (collections) Array_yoink(root, collections);
+	}
+
+    if (hasRecents() && CFG_getShowRecents())
+		Array_push(root, Entry_newNamed(FAUX_RECENT_PATH, ENTRY_DIR, "Zuletzt gespielt"));
 
     // Move entries to root
 	Array_yoink(root, entries);
@@ -876,7 +885,7 @@ static Array* getRoot(void) {
     if (hasTools() && CFG_getShowTools() && !simple_mode) {
 		char tools_path[256];
 		snprintf(tools_path, sizeof(tools_path), "%s/Tools/%s", SDCARD_PATH, PLATFORM);
-        Array_push(root, Entry_new(tools_path, ENTRY_DIR));
+        Array_push(root, Entry_newNamed(tools_path, ENTRY_DIR, "Werkzeuge"));
     }
 
     return root;
@@ -2692,9 +2701,9 @@ int main (int argc, char *argv[]) {
 
 				// buttons (duped and trimmed from below)
 				if (show_setting && !GetHDMI()) GFX_blitHardwareHints(screen, show_setting);
-				else GFX_blitButtonGroup((char*[]){ BTN_SLEEP==BTN_POWER?"POWER":"MENU","SLEEP",  NULL }, 0, screen, 0);
+				else GFX_blitButtonGroup((char*[]){ BTN_SLEEP==BTN_POWER?"POWER":"MENÜ","RUHE",  NULL }, 0, screen, 0);
 
-				GFX_blitButtonGroup((char*[]){ "B","BACK", "A","OPEN", NULL }, 1, screen, 1);
+				GFX_blitButtonGroup((char*[]){ "B","ZURÜCK", "A","ÖFFNEN", NULL }, 1, screen, 1);
 
 				if(CFG_getShowQuickswitcherUI()) {
 					#define MENU_ITEM_SIZE 72 // item size, top line
@@ -2763,9 +2772,9 @@ int main (int argc, char *argv[]) {
 						}
 
 						int w, h;
-						GFX_sizeText(font.tiny, item->name, SCALE1(FONT_TINY), &w, &h);
+						GFX_sizeText(font.tiny, (char*)tr(item->name), SCALE1(FONT_TINY), &w, &h);
 						SDL_Rect text_rect = {item_rect.x + (item_size - w) / 2, item_rect.y + item_size - h - SCALE1(BUTTON_MARGIN), w, h};
-						GFX_blitText(font.tiny, item->name, SCALE1(FONT_TINY), text_color, screen, &text_rect);
+						GFX_blitText(font.tiny, (char*)tr(item->name), SCALE1(FONT_TINY), text_color, screen, &text_rect);
 
 						ox += item_rect.w + SCALE1(MENU_ITEM_MARGIN);
 					}
@@ -2869,10 +2878,10 @@ int main (int argc, char *argv[]) {
 						SDL_FreeSurface(text);
 					}
 
-					GFX_blitButtonGroup((char*[]){ "B","BACK",  NULL }, 0, screen, 0);
+					GFX_blitButtonGroup((char*[]){ "B","ZURÜCK",  NULL }, 0, screen, 0);
 
-					if(can_resume) GFX_blitButtonGroup((char*[]){ "Y", "REMOVE", "A","RESUME", NULL }, 1, screen, 1);
-					else GFX_blitButtonGroup((char*[]){ "A","OPEN", NULL }, 1, screen, 1);
+					if(can_resume) GFX_blitButtonGroup((char*[]){ "Y", "ENTFERNEN", "A","WEITER", NULL }, 1, screen, 1);
+					else GFX_blitButtonGroup((char*[]){ "A","ÖFFNEN", NULL }, 1, screen, 1);
 
 					if(has_preview) {
 						// lotta memory churn here
@@ -2951,15 +2960,15 @@ int main (int argc, char *argv[]) {
 								GFX_animateSurface(tmpsur,0-screen->w,0,0,0,screen->w,screen->h,CFG_getMenuTransitions() ? 80:20,0,255,LAYER_ALL);
 						}
 						SDL_FreeSurface(tmpsur);
-						GFX_blitMessage(font.large, "No Preview", screen, &preview_rect);
+						GFX_blitMessage(font.large, "Keine Vorschau", screen, &preview_rect);
 					}
 					Entry_free(selectedEntry);
 				}
 				else {
 					SDL_Rect preview_rect = {ox,oy,screen->w,screen->h};
 					SDL_FillRect(screen, &preview_rect, 0);
-					GFX_blitMessage(font.large, "No Recents", screen, &preview_rect);
-					GFX_blitButtonGroup((char*[]){ "B","BACK", NULL }, 1, screen, 1);
+					GFX_blitMessage(font.large, "Noch nichts gespielt", screen, &preview_rect);
+					GFX_blitButtonGroup((char*[]){ "B","ZURÜCK", NULL }, 1, screen, 1);
 				}
 
 				GFX_flipHidden();
@@ -3049,23 +3058,23 @@ int main (int argc, char *argv[]) {
 
 				// buttons
 				if (show_setting && !GetHDMI()) GFX_blitHardwareHints(screen, show_setting);
-				else if (can_resume) GFX_blitButtonGroup((char*[]){ "X","RESUME",  NULL }, 0, screen, 0);
+				else if (can_resume) GFX_blitButtonGroup((char*[]){ "X","WEITER",  NULL }, 0, screen, 0);
 				else GFX_blitButtonGroup((char*[]){
-					BTN_SLEEP==BTN_POWER?"POWER":"MENU",
-					BTN_SLEEP==BTN_POWER||simple_mode?"SLEEP":"INFO",
+					BTN_SLEEP==BTN_POWER?"POWER":"MENÜ",
+					BTN_SLEEP==BTN_POWER||simple_mode?"RUHE":"INFO",
 					NULL }, 0, screen, 0);
 
 				if (total==0) {
 					if (stack->count>1) {
-						GFX_blitButtonGroup((char*[]){ "B","BACK",  NULL }, 0, screen, 1);
+						GFX_blitButtonGroup((char*[]){ "B","ZURÜCK",  NULL }, 0, screen, 1);
 					}
 				}
 				else {
 					if (stack->count>1) {
-						GFX_blitButtonGroup((char*[]){ "B","BACK", "A","OPEN", NULL }, 1, screen, 1);
+						GFX_blitButtonGroup((char*[]){ "B","ZURÜCK", "A","ÖFFNEN", NULL }, 1, screen, 1);
 					}
 					else {
-						GFX_blitButtonGroup((char*[]){ "A","OPEN", NULL }, 0, screen, 1);
+						GFX_blitButtonGroup((char*[]){ "A","ÖFFNEN", NULL }, 0, screen, 1);
 					}
 				}
 
@@ -3166,7 +3175,7 @@ int main (int argc, char *argv[]) {
 				}
 				else {
 					// TODO: for some reason screen's dimensions end up being 0x0 in GFX_blitMessage...
-					GFX_blitMessage(font.large, "Empty folder", screen, &(SDL_Rect){0,0,screen->w,screen->h}); //, NULL);
+					GFX_blitMessage(font.large, "Leerer Ordner", screen, &(SDL_Rect){0,0,screen->w,screen->h}); //, NULL);
 				}
 
 				lastScreen = SCREEN_GAMELIST;
